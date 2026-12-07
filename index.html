@@ -202,7 +202,7 @@
   figcaption { font-size: 0.85rem; color: var(--ink-soft); margin-top: 8px; max-width: 40em; }
   figure.missing img { display: none; }
   figure.missing::before {
-    content: attr(data-file) " を images フォルダに入れると、ここに表示されます";
+    content: attr(data-file);
     display: grid; place-items: center; text-align: center;
     min-height: 180px; padding: 20px;
     border: 2px dashed var(--line); border-radius: var(--radius-panel);
@@ -473,7 +473,7 @@
           <img src="images/tile.png" alt="タイルの素材" onerror="this.closest('figure').classList.add('missing')">
           <figcaption>タイル</figcaption>
         </figure>
-        <figure data-file="background.png">
+        <figure data-file="background.jpg">
           <img src="images/background.png" alt="背景の素材(抜粋)" onerror="this.closest('figure').classList.add('missing')">
           <figcaption>背景(抜粋)</figcaption>
         </figure>
