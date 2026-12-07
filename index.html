@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ことば対戦 ポートフォリオ</title>
+<meta name="description" content="ひらがなをなぞって戦う対戦ゲーム「ことば対戦」の制作記録。設計、自動化、DDA(動的難易度調整)、UI素材の自作。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --mist: #e8edf1;
+    --panel: #fbfcfd;
+    --ink: #1b2430;
+    --ink-soft: #4a5668;
+    --line: #c9d3dc;
+    --blue: #3569b0;
+    --blue-deep: #264c82;
+    --red: #c2453d;
+    --gold: #c79a2b;
+    --todo: #fff1b8;
+    --radius-panel: 14px;
+    --radius-code: 10px;
+    --font-round: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
+    --font-body: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif;
+    --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+  body {
+    margin: 0;
+    background: var(--mist);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 1rem;
+    line-height: 1.85;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue-deep); text-underline-offset: 3px; }
+  a:hover { color: var(--blue); }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+
+  .frame {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 0 28px;
+    display: grid;
+    grid-template-columns: 188px minmax(0, 1fr);
+    column-gap: 56px;
+  }
+
+  /* ---- side navigation ---- */
+  .side {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    padding: 56px 0 24px;
+    font-size: 0.875rem;
+  }
+  .side-name {
+    font-family: var(--font-round);
+    font-weight: 700;
+    font-size: 1.05rem;
+    margin: 0 0 20px;
+    color: var(--ink);
+  }
+  .side ul { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+  .side li a {
+    display: block;
+    padding: 5px 0 5px 14px;
+    margin-left: -2px;
+    border-left: 2px solid transparent;
+    color: var(--ink-soft);
+    text-decoration: none;
+    line-height: 1.5;
+  }
+  .side li a:hover { color: var(--ink); }
+  .side li a[aria-current="true"] { color: var(--blue-deep); border-left-color: var(--blue); font-weight: 700; }
+
+  main { min-width: 0; padding-bottom: 96px; }
+
+  /* ---- hero ---- */
+  .hero {
+    padding: 64px 0 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+    column-gap: 48px;
+    align-items: center;
+  }
+  .hero h1 {
+    font-family: var(--font-round);
+    font-weight: 700;
+    font-size: clamp(2.6rem, 6.4vw, 4.6rem);
+    line-height: 1.15;
+    letter-spacing: 0.04em;
+    margin: 0 0 20px;
+  }
+  .hero .lead { font-size: 1.1rem; margin: 0 0 28px; max-width: 30em; }
+  .facts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; font-size: 0.92rem; }
+  .facts dt { color: var(--ink-soft); }
+  .facts dd { margin: 0; }
+
+  /* ---- playable board ---- */
+  .play { justify-self: end; width: 100%; max-width: 400px; }
+  .board-wrap {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: 18px;
+  }
+  .board {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .trace { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .trace polyline { fill: none; stroke: var(--blue); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+  .tile {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 0;
+    background: #fff;
+    color: var(--ink);
+    font-family: var(--font-round);
+    font-weight: 700;
+    font-size: clamp(1.4rem, 5vw, 1.9rem);
+    box-shadow: inset 0 0 0 2px var(--line), 0 3px 0 var(--line);
+    cursor: pointer;
+    transform: translate(var(--jx, 0), var(--jy, 0));
+    transition: transform 0.18s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease;
+    padding: 0;
+  }
+  .tile.bonus { box-shadow: inset 0 0 0 4px var(--gold), 0 3px 0 var(--line); }
+  .tile:hover { transform: translate(var(--jx, 0), calc(var(--jy, 0) - 2px)) rotate(-3deg); }
+  .tile.on { background: var(--blue); color: #fff; box-shadow: inset 0 0 0 2px var(--blue-deep), 0 3px 0 var(--blue-deep); transform: translate(var(--jx, 0), var(--jy, 0)) scale(1.06); }
+  .board.cooling .tile:not(.on) { opacity: 0.38; }
+  .board.cooling .tile { cursor: default; }
+  .board.locked .tile { cursor: not-allowed; }
+  .board.shake { animation: shake 0.32s ease; }
+  @keyframes shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+
+  .readout { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 16px 2px 0; min-height: 3.2em; }
+  .readout .word { font-family: var(--font-round); font-weight: 700; font-size: 1.4rem; min-height: 1.4em; }
+  .readout .msg { font-size: 0.85rem; color: var(--ink-soft); text-align: right; }
+  .readout .msg.good { color: var(--blue-deep); font-weight: 700; }
+  .readout .msg.bad { color: var(--red); font-weight: 700; }
+  .play-bar { display: flex; align-items: center; gap: 10px; margin: 6px 2px 0; }
+  .play-bar button {
+    font: inherit; font-size: 0.85rem; padding: 6px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+  }
+  .play-bar button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .play-bar button:hover { border-color: var(--blue); }
+  .score { margin-left: auto; font-size: 0.85rem; color: var(--ink-soft); }
+  .score b { font-family: var(--font-round); font-size: 1.15rem; color: var(--ink); }
+  .play-note { font-size: 0.8rem; color: var(--ink-soft); margin: 12px 2px 0; line-height: 1.7; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---- sections ---- */
+  section { padding-top: 56px; margin-top: 8px; border-top: 1px solid var(--line); }
+  h2 {
+    font-family: var(--font-round);
+    font-weight: 700;
+    font-size: 1.8rem;
+    line-height: 1.4;
+    margin: 0 0 20px;
+  }
+  h3 { font-family: var(--font-round); font-weight: 700; font-size: 1.2rem; line-height: 1.5; margin: 40px 0 12px; }
+  p { margin: 0 0 1em; max-width: 40em; }
+  ul { max-width: 40em; padding-left: 1.3em; margin: 0 0 1em; }
+  li { margin-bottom: 0.3em; }
+  strong { font-weight: 700; }
+  code { font-family: var(--font-code); font-size: 0.88em; background: #dbe3ea; padding: 1px 6px; border-radius: 5px; }
+  pre code { background: none; padding: 0; font-size: 0.86rem; }
+  pre {
+    background: var(--ink);
+    color: #e6ecf2;
+    border-radius: var(--radius-code);
+    padding: 18px 22px;
+    overflow-x: auto;
+    margin: 0 0 1.2em;
+    line-height: 1.7;
+    max-width: 100%;
+  }
+
+  table { border-collapse: collapse; width: 100%; max-width: 46em; margin: 0 0 1.4em; font-size: 0.93rem; }
+  th, td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; }
+  th { font-weight: 700; color: var(--ink-soft); border-bottom: 2px solid var(--ink); white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 20px; }
+  .tablewrap { overflow-x: auto; }
+
+  figure { margin: 8px 0 28px; max-width: 100%; }
+  figure img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-panel); border: 1px solid var(--line); background: var(--panel); }
+  figcaption { font-size: 0.85rem; color: var(--ink-soft); margin-top: 8px; max-width: 40em; }
+  figure.missing img { display: none; }
+  figure.missing::before {
+    content: attr(data-file) " を images フォルダに入れると、ここに表示されます";
+    display: grid; place-items: center; text-align: center;
+    min-height: 180px; padding: 20px;
+    border: 2px dashed var(--line); border-radius: var(--radius-panel);
+    color: var(--ink-soft); font-size: 0.88rem; background: rgba(255,255,255,0.45);
+  }
+  .video { aspect-ratio: 16 / 9; max-width: 720px; border-radius: var(--radius-panel); border: 2px dashed var(--line); display: grid; place-items: center; color: var(--ink-soft); text-align: center; padding: 20px; background: rgba(255,255,255,0.45); margin-bottom: 8px; }
+  .video iframe { width: 100%; height: 100%; border: 0; border-radius: var(--radius-panel); }
+
+  mark.todo { background: var(--todo); color: var(--ink); padding: 1px 6px; border-radius: 4px; }
+
+  /* ---- design-system notes: two-column definition lists ---- */
+  .pairs { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr); gap: 0; max-width: 46em; margin: 0 0 1.4em; }
+  .pairs dt, .pairs dd { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .pairs dt { font-family: var(--font-round); font-weight: 700; padding-right: 20px; }
+
+  .smoke-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0; max-width: 40em; margin: 0 0 1.4em; border-radius: var(--radius-panel); overflow: hidden; border: 1px solid var(--line); }
+  .smoke-pair div { padding: 14px 18px; font-size: 0.9rem; }
+  .smoke-pair .own { background: #dbe7f6; border-right: 1px solid var(--line); }
+  .smoke-pair .opp { background: #f6dedb; }
+
+  .figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 46em; }
+  .figs figure { margin: 8px 0 12px; }
+  footer { padding: 40px 0 72px; border-top: 1px solid var(--line); margin-top: 56px; color: var(--ink-soft); font-size: 0.9rem; }
+
+  /* ---- responsive ---- */
+  @media (max-width: 1000px) {
+    .frame { grid-template-columns: minmax(0, 1fr); padding: 0 20px; }
+    .side { display: none; }
+    .hero { grid-template-columns: minmax(0, 1fr); row-gap: 36px; padding-top: 40px; }
+    .play { justify-self: start; }
+  }
+  @media (max-width: 560px) {
+    .pairs { grid-template-columns: 1fr; }
+    .pairs dt { border-bottom: 0; padding-bottom: 0; }
+    .figs { grid-template-columns: 1fr; }
+    h2 { font-size: 1.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .tile, .tile:hover, .tile.on { transition: none; }
+    .tile:hover { transform: translate(var(--jx, 0), var(--jy, 0)); }
+    .board.shake { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <nav class="side" aria-label="ページ内の目次">
+    <p class="side-name">ことば対戦</p>
+    <ul id="toc">
+      <li><a href="#top">概要</a></li>
+      <li><a href="#game">ゲーム概要</a></li>
+      <li><a href="#focus">力を入れたこと</a></li>
+      <li><a href="#architecture">アーキテクチャ</a></li>
+      <li><a href="#code">コードの抜粋</a></li>
+      <li><a href="#tests">テストと自動化</a></li>
+      <li><a href="#dda">DDA</a></li>
+      <li><a href="#analysis">データ分析</a></li>
+      <li><a href="#art">UI素材</a></li>
+      <li><a href="#next">改善したい点</a></li>
+    </ul>
+  </nav>
+
+  <main id="top">
+
+    <header class="hero">
+      <div>
+        <h1>ことば対戦</h1>
+        <p class="lead">ひらがなのタイルをなぞって単語を作り、辞書で判定して戦う、1対1のリアルタイム対戦ゲームです。<br>ルール計算を Unity から切り離した設計にして、CPU 同士を Unity なしで大量に戦わせ、その結果をもとに、DDA(動的難易度調整)を実装しました。</p>
+        <dl class="facts">
+          <dt>制作</dt><dd>個人制作(企画・実装・UI素材・ログ設計と分析)</dd>
+          <dt>使用技術</dt><dd>Unity 6(Universal 2D)/ C# / Python(ログ分析)</dd>
+          <dt>制作期間</dt><dd>2026年11月〜</dd>
+        </dl>
+      </div>
+
+      <div class="play">
+        <div class="board-wrap">
+          <div class="board" id="board" role="group" aria-label="ひらがなのタイル。ドラッグまたはEnterキーで選んで、単語を作れます"></div>
+          <svg class="trace" id="trace" aria-hidden="true"></svg>
+        </div>
+        <div class="readout" aria-live="polite">
+          <div class="word" id="word"></div>
+          <div class="msg" id="msg">タイルをなぞってみてください</div>
+        </div>
+        <div class="play-bar">
+          <button type="button" class="primary" id="submit">出す</button>
+          <button type="button" id="clear">消す</button>
+          <div class="score">ポイント <b id="score">0</b></div>
+        </div>
+        <p class="play-note">ゲームの動きを小さく再現しています。単語が通ると、文字数に応じたポイントが入り、タイルは短いクールダウンで暗くなります。同じ語の再使用は半分です。例: <b>こ</b>→<b>と</b>→<b>ば</b></p>
+      </div>
+    </header>
+
+    <section id="movie" style="border-top:0;padding-top:0;margin-top:0">
+      <h2 class="sr-only">プレイ動画</h2>
+      <div class="video" id="video">
+        <div><mark class="todo">動画</mark><br><small>YouTube の埋め込み用 iframe に置き換えてください</small></div>
+      </div>
+      <!-- <iframe width="560" height="315" src="https://www.youtube.com/embed/動画ID" allowfullscreen></iframe> -->
+    </section>
+
+    <section id="game">
+      <h2>ゲーム概要</h2>
+      <ul>
+        <li>タイルのひらがなをなぞって単語を作り提出。辞書(JMdict)にある語だけが「攻撃」として成立します。</li>
+        <li>単語の文字数に応じたポイントがストックされ、一定時間ごとに相手の盤面へ「おじゃま」として送られます。</li>
+        <li>おじゃまになったタイルは、一定時間前に消さないと爆発し、HPが減ります。</li>
+        <li>サバイバルモードでは、負けるまで CPU と連戦し、倒した相手の強さの合計をスコアにします。</li>
+      </ul>
+      <figure data-file="battle.png">
+        <img src="images/battle.png" alt="対戦画面のスクリーンショット" onerror="this.closest('figure').classList.add('missing')">
+        <figcaption>対戦画面</figcaption>
+      </figure>
+    </section>
+
+    <section id="focus">
+      <h2>このプロジェクトで力を入れたこと</h2>
+      <dl class="pairs">
+        <dt>設計</dt><dd>ルール計算(Core)と Unity(Game)を、アセンブリ単位で分離。依存は一方向。</dd>
+        <dt>自動化と検証</dt><dd>Unity なしで CPU 同士を数百〜千戦回すヘッドレス対戦と、EditMode テスト。</dd>
+        <dt>DDA</dt><dd>勝敗から力を推定し、次の相手の強さを決める。方式を差し替え可能に実装。</dd>
+        <dt>データ分析</dt><dd>ログ(JSON Lines)の設計と、Python による集計・可視化。</dd>
+        <dt>UI素材</dt><dd>背景やタイルをはじめとするUIの見た目の自作(AI不使用)。</dd>
+      </dl>
+    </section>
+
+    <section id="architecture">
+      <h2>アーキテクチャ</h2>
+      <p>ルールの計算を、Unity に一切依存させないことを最優先にしました。<br>同じルールのコードが、人間の画面、CPU の対戦、ヘッドレスのシミュレーションで、そのまま動きます。</p>
+      <figure data-file="architecture.png">
+        <img src="images/architecture.png" alt="GameとCoreの構成図。入力から対戦のセッション、イベント、画面への流れ" onerror="this.closest('figure').classList.add('missing')">
+        <figcaption>Core は Unity を参照しない asmdef(<code>noEngineReferences</code>)です。</figcaption>
+      </figure>
+      <p>設計上のポイントです。</p>
+      <ul>
+        <li><strong>時刻を引数で受け取る。</strong> <code>BattleSession</code> は <code>Tick(now)</code> / <code>Submit(ids, now)</code> のように時刻を引数で受け取り、<code>Time.time</code> に依存しません。これにより、高速なテストが可能で、より効率的なログの収集ができます。</li>
+        <li><strong>結果は <code>BattleEvent</code> の列で返す。</strong> 画面、ログ、相手への送出は、すべてこのイベントを読んで動きます。</li>
+        <li><strong>人間も CPU も「入口」を共通化。</strong> <code>IPlayerAgent</code> の実装によって、人間、AI、ボット、ネットワーク相手を、同じ <code>SessionDriver</code> で動かせます。</li>
+      </ul>
+    </section>
+
+    <section id="code">
+      <h2>コードの抜粋</h2>
+
+      <h3>同じ駆動役で、人間も CPU も動かす</h3>
+      <pre><code>public void Advance(double now)
+{
+    session.Tick(now);
+
+    PlannedCommand command;
+    for (int i = 0; i &lt; MaxCommandsPerAdvance; i++)
+    {
+        if (!agent.TryPoll(session, now, out command)) break;
+        session.Submit(command.Ids, now);
+    }
+}</code></pre>
+      <p>エージェントが人間でも CPU でも、同じ <code>SessionDriver</code> を通ります(上限回数は、エージェントの不具合で無限ループしないための安全策です)。</p>
+
+      <h3>プレイヤーの力の推定(Elo 風)</h3>
+      <pre><code>public SkillUpdate Update(PlayerModel model, double opponentSkill, BattleResult result)
+{
+    double p = WinProbability(model.Theta, opponentSkill);
+    double actual = result == BattleResult.Win ? 1.0 : (result == BattleResult.Draw ? 0.5 : 0.0);
+    double k = GainFor(model.Battles);
+    PlayerModel after = model.WithEstimate(model.Theta + k * (actual - p), model.Battles + 1);
+    return new SkillUpdate(after, model.Theta, opponentSkill, p, actual, k);
+}</code></pre>
+      <p><code>PlayerModel</code> は不変で、更新のたびに新しい値を返します。更新の前後と予想勝率をまとめて返すので、そのままログにも使えます。</p>
+    </section>
+
+    <section id="tests">
+      <h2>テストと自動化</h2>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>種類</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>EditMode テスト(C#)</td><td>盤面生成、提出の判定、対戦のルール、連戦、DDA、辞書の変換など。約100ケース <mark class="todo">全件成功のスクリーンショットを入れる</mark></td></tr>
+          <tr><td>ヘッドレス対戦</td><td>Unity を起動せず、CPU 同士を大量に対戦させる。DDA の検証の土台</td></tr>
+          <tr><td>ログ分析(Python)</td><td>読み込み・突き合わせ・指標の計算を、ファイルごとに分け、pytest で検証</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>ヘッドレス対戦では、CPU の強さと勝率の関係を測り、勝敗モデルの定数を決めました(詳細は次の節)。</p>
+    </section>
+
+    <section id="dda">
+      <h2>DDA(動的難易度調整)</h2>
+
+      <h3>課題</h3>
+      <p>実装しているサバイバルモードは、1回負けたら終わります。よくある「勝率を 50〜60% に保つ」方式は、負けた時点で終了するため成立しません。<br>そういった前提のもと、DDA実装の方式を思案しました。<br>最終的に、<strong>プレイヤーの力を推定し、それに合わせて次の相手の強さを決める</strong>、適応型テストと同じ構造にしました。</p>
+
+      <h3>しくみ</h3>
+      <p>CPU には、強さを 0〜1 の「スキル値」で与えます。プレイヤーの力 θ も同じ尺度で持ち、勝敗が出るたびに更新します。</p>
+      <pre><code>勝つ確率   P = 1 / (1 + exp(-(θ - s) / τ))        s: 相手のスキル値
+更新       θ ← θ + K(n) × (結果 - P)              結果は 勝=1 / 引き分け=0.5 / 負=0</code></pre>
+      <p>次の相手を決める方式は、差し替え可能な3つです。</p>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>方式</th><th>次の相手の決め方</th></tr></thead>
+        <tbody>
+          <tr><td>固定の階段(比較用)</td><td>勝つたびに、一定の幅だけ強くする</td></tr>
+          <tr><td>余裕ベース</td><td>勝った戦闘の残り HP の割合に応じて、上げ幅を変える</td></tr>
+          <tr><td>目標勝率方式</td><td>「現在の θ から見て、予想勝率が目標になる強さ」を選ぶ。勝つほど目標の勝率を下げる</td></tr>
+        </tbody>
+      </table>
+      </div>
+
+      <h3>検証: CPU の強さを測って、尺度の歪みを直した</h3>
+      <p>DDA を評価するには、「上手さの差が勝率にどう効くか」が分かっている必要がありました。<br>そこで、ヘッドレス対戦で CPU 同士を戦わせ、勝率とスキル差の関係を測りました。</p>
+      <p><strong>① 最初の計測(1,690戦)で、尺度の歪みを発見。</strong> スキルの領域別に τ を当てはめると、低域 0.059、中域 0.037、高域 0.020 と、大きく食い違いました。1つの τ では、勝敗のモデルが成り立ちません。</p>
+      <p><strong>② スキル値を「強さが均等になる座標」に変換して再計測(990戦)。</strong> 全体の τ は 0.040(95% 区間 0.036〜0.044)になり、領域ごとの偏りもほぼなくなりました。</p>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>スキル差(A−B)</th><th class="num">Aの勝率</th></tr></thead>
+        <tbody>
+          <tr><td>−0.10</td><td class="num">0.100</td></tr>
+          <tr><td>−0.05</td><td class="num">0.282</td></tr>
+          <tr><td>0</td><td class="num">0.576</td></tr>
+          <tr><td>+0.05</td><td class="num">0.820</td></tr>
+          <tr><td>+0.10</td><td class="num">0.958</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figure data-file="winrate_vs_skill.png">
+        <img src="images/winrate_vs_skill.png" alt="スキル差と勝率。計測点がロジスティック曲線に沿う" onerror="this.closest('figure').classList.add('missing')">
+        <figcaption>スキル差と勝率</figcaption>
+      </figure>
+      <p><strong>③ 使えなかった指標も記録。</strong> 「出した語のポイント ÷ その盤面で取れた最大ポイント」(提出の効率)は、スキル 0.2〜0.8 の範囲で 0.36 から 0.43 としか動かず、1戦のばらつきに埋もれました。差がはっきり出たのは、語の選び方ではなく、提出の速さでした。そのため、効率を DDA の主役にするのは断念し、勝敗と残り HP を軸にしました。</p>
+
+      <h3>結果</h3>
+      <p><mark class="todo">固定の階段 vs 適応(余裕ベース / 目標勝率方式)の比較を、数値が出てから書く</mark></p>
+      <ul>
+        <li>推定の収束、周回の長さの分布、スコアと真の力の相関、スコアの再現性</li>
+      </ul>
+      <figure data-file="dda_convergence.png">
+        <img src="images/dda_convergence.png" alt="推定の収束" onerror="this.closest('figure').classList.add('missing')">
+      </figure>
+
+      <h3>限界と今後</h3>
+      <ul>
+        <li>ここまでの検証は CPU 同士の対戦によるものです。人間のプレイヤーが、この尺度のどこに位置するかは未検証です。そういった意味では未だDDAも実装途上です。</li>
+        <li>被験者による評価は、これからの課題です。</li>
+      </ul>
+    </section>
+
+    <section id="analysis">
+      <h2>データ分析</h2>
+      <p>ゲームが出力するログ(JSON Lines)を、Python で読み込んで集計・可視化します。</p>
+      <pre><code>ゲーム → ログ(JSONL) → 読み込み・検証 → 指標の計算 → 図の作成
+                                          └ ヒートマップ / 文字の使用頻度 / 戦闘の時系列</code></pre>
+      <ul>
+        <li>読み込み、突き合わせ、集計、指標、描画を、ファイルごとに分けた構成</li>
+        <li>壊れた行は警告して飛ばし、未対応の版は読み込みを拒否する</li>
+      </ul>
+      <figure data-file="heatmap_board.png">
+        <img src="images/heatmap_board.png" alt="盤面のヒートマップ" onerror="this.closest('figure').classList.add('missing')">
+        <figcaption>盤面のヒートマップ</figcaption>
+      </figure>
+    </section>
+
+    <section id="art">
+      <h2>UI素材の制作</h2>
+      <p>背景、タイル、ボタンなどのゲーム中の見た目素材は自作です。技術力は全くもって成長途上ですが、デザイン作成に対する理解や熱意もあります。</p>
+      <div class="figs">
+        <figure data-file="tile.png">
+          <img src="images/tile.png" alt="タイルの素材" onerror="this.closest('figure').classList.add('missing')">
+          <figcaption>タイル</figcaption>
+        </figure>
+        <figure data-file="background.png">
+          <img src="images/background.png" alt="背景の素材(抜粋)" onerror="this.closest('figure').classList.add('missing')">
+          <figcaption>背景(抜粋)</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="next">
+      <h2>改善したい点(自己評価)</h2>
+      <dl class="pairs">
+        <dt>画面の組み立て役が大きい</dt><dd>組み立て役のスクリプトが約900行あり、責務の分割の余地があります(規則は持たず、つなぐだけにはしています)。</dd>
+        <dt>連戦の制御がシングルトン</dt><dd><code>RunFlowController.Instance</code> を、タイトル・結果の画面が直接参照しています。インターフェースか、<code>ScriptableObject</code> を <code>[SerializeField]</code> で渡す形に直したいと考えています。</dd>
+        <dt>一部の描画で <code>Shader.Find</code> を使っている</dt><dd>ビルドでシェーダーが含まれず、線が出ないおそれがあるため、<code>Material</code> アセットを割り当てる形に置き換える予定です。</dd>
+        <dt>見た目の階層を、コードで組み立てている部品が残っている</dt><dd>プレハブ化して、シーン上で編集できる形にしたいと考えています。</dd>
+      </dl>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---- table of contents highlight ---- */
+  var links = Array.prototype.slice.call(document.querySelectorAll("#toc a"));
+  var targets = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var i = targets.indexOf(en.target);
+        links.forEach(function (a, j) { a.setAttribute("aria-current", i === j ? "true" : "false"); });
+      });
+    }, { rootMargin: "-20% 0px -70% 0px" });
+    targets.forEach(function (t) { if (t) io.observe(t); });
+  }
+
+  /* ---- mini board ---- */
+  var LETTERS = ["こ","と","ば","い","た","せ","ん","く","る","み","つ","ま"];
+  var BONUS = { 2: true, 9: true };
+  var WORDS = ["ことば","いと","たこ","せん","くつ","つくる","みつ","くるみ","くるま","たいせつ","ばく","いた","こい","とい"];
+  var POINTS = [0, 0.5, 1, 3, 6, 8, 10];
+  var COOLDOWN_MS = 1100, LOCK_MS = 600;
+
+  var board = document.getElementById("board");
+  var trace = document.getElementById("trace");
+  var elWord = document.getElementById("word");
+  var elMsg = document.getElementById("msg");
+  var elScore = document.getElementById("score");
+  var btnSubmit = document.getElementById("submit");
+  var btnClear = document.getElementById("clear");
+  var wrap = board.parentNode;
+
+  var tiles = [];
+  var path = [];
+  var dragging = false;
+  var coolUntil = 0, lockUntil = 0, total = 0;
+  var used = {};
+
+  LETTERS.forEach(function (ch, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "tile" + (BONUS[i] ? " bonus" : "");
+    b.textContent = ch;
+    b.setAttribute("data-i", i);
+    b.setAttribute("aria-label", ch);
+    var dx = ((i * 7) % 5 - 2) * 2.2, dy = ((i * 5) % 4 - 1.5) * 2.4;
+    b.style.setProperty("--jx", dx + "px");
+    b.style.setProperty("--jy", dy + "px");
+    board.appendChild(b);
+    tiles.push(b);
+  });
+
+  function now() { return Date.now(); }
+  function busy() { return now() < coolUntil || now() < lockUntil; }
+
+  function say(text, kind) {
+    elMsg.textContent = text;
+    elMsg.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function currentWord() { return path.map(function (i) { return LETTERS[i]; }).join(""); }
+
+  function draw() {
+    tiles.forEach(function (t, i) { t.classList.toggle("on", path.indexOf(i) !== -1); });
+    elWord.textContent = currentWord();
+    var r = wrap.getBoundingClientRect();
+    var pts = path.map(function (i) {
+      var b = tiles[i].getBoundingClientRect();
+      return (b.left + b.width / 2 - r.left) + "," + (b.top + b.height / 2 - r.top);
+    });
+    trace.setAttribute("viewBox", "0 0 " + r.width + " " + r.height);
+    trace.innerHTML = pts.length > 1 ? '<polyline points="' + pts.join(" ") + '"/>' : "";
+  }
+
+  function add(i) {
+    if (busy()) return;
+    var at = path.indexOf(i);
+    if (at === -1) { path.push(i); }
+    else if (at === path.length - 2) { path.pop(); }
+    draw();
+  }
+
+  function clearPath() { path = []; draw(); }
+
+  function setCooling(on) {
+    board.classList.toggle("cooling", on);
+  }
+
+  function submit() {
+    if (busy()) return;
+    var w = currentWord();
+    if (!w) { say("タイルを選んでから出してください"); return; }
+    if (WORDS.indexOf(w) === -1) {
+      lockUntil = now() + LOCK_MS;
+      board.classList.add("locked", "shake");
+      say("「" + w + "」は辞書にありません", "bad");
+      setTimeout(function () { board.classList.remove("shake"); }, 340);
+      setTimeout(function () { board.classList.remove("locked"); }, LOCK_MS);
+      clearPath();
+      return;
+    }
+    var len = Math.min(w.length, 6);
+    var pt = POINTS[len];
+    var again = !!used[w];
+    if (again) pt = pt * 0.5;
+    var bonusHit = path.some(function (i) { return BONUS[i]; });
+    if (bonusHit) pt += 1;
+    used[w] = true;
+    total += pt;
+    elScore.textContent = (Math.round(total * 10) / 10).toString();
+    say("「" + w + "」 +" + pt + "pt" + (again ? "(再使用は半分)" : "") + (bonusHit ? "(金の枠 +1)" : ""), "good");
+    coolUntil = now() + COOLDOWN_MS;
+    setCooling(true);
+    setTimeout(function () { setCooling(false); }, COOLDOWN_MS);
+    path = [];
+    tiles.forEach(function (t) { t.classList.remove("on"); });
+    elWord.textContent = w;
+    trace.innerHTML = "";
+  }
+
+  /* pointer: drag across tiles */
+  function tileAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    return el && el.closest ? el.closest(".tile") : null;
+  }
+  board.addEventListener("pointerdown", function (e) {
+    var t = tileAt(e.clientX, e.clientY);
+    if (!t) return;
+    e.preventDefault();
+    if (busy()) { say(now() < coolUntil ? "クールダウン中です" : "少し待ってください"); return; }
+    dragging = true;
+    path = [];
+    board.setPointerCapture && board.setPointerCapture(e.pointerId);
+    add(+t.getAttribute("data-i"));
+  });
+  board.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    var t = tileAt(e.clientX, e.clientY);
+    if (t) add(+t.getAttribute("data-i"));
+  });
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    submit();
+  }
+  board.addEventListener("pointerup", endDrag);
+  board.addEventListener("pointercancel", function () { dragging = false; clearPath(); });
+
+  /* keyboard: Enter on a tile adds it; use the buttons to submit or clear */
+  board.addEventListener("keydown", function (e) {
+    var t = e.target.closest && e.target.closest(".tile");
+    if (!t) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); add(+t.getAttribute("data-i")); }
+    if (e.key === "Escape") { clearPath(); }
+  });
+  btnSubmit.addEventListener("click", submit);
+  btnClear.addEventListener("click", function () { clearPath(); say("タイルをなぞってみてください"); });
+  window.addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>
